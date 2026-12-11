@@ -1,0 +1,13 @@
+name: Swift source check
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  typecheck:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check subscription parser
+        run: xcrun swiftc -typecheck Subscription.swift
