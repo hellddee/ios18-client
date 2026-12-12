@@ -15,3 +15,12 @@ jobs:
         run: |
           xcrun swiftc Subscription.swift Tests/main.swift -o "$RUNNER_TEMP/parser-tests"
           "$RUNNER_TEMP/parser-tests"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - run: bash package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Drift-unsigned
+          path: Drift-unsigned.ipa

@@ -1,0 +1,47 @@
+name: Drift
+options:
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: "1.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGNING_ALLOWED: NO
+packages:
+  Tun2SocksKit:
+    url: https://github.com/EbrahimTahernejad/Tun2SocksKit.git
+    exactVersion: "5.20.0"
+targets:
+  Drift:
+    type: application
+    platform: iOS
+    sources: [App, Subscription.swift, Shared]
+    info:
+      path: Generated/App.plist
+      properties:
+        UILaunchScreen: {}
+        CFBundleDisplayName: 云渡
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.hellddee.drift
+    dependencies:
+      - target: Tunnel
+        embed: true
+  Tunnel:
+    type: app-extension
+    platform: iOS
+    sources: [Tunnel, Shared]
+    info:
+      path: Generated/Tunnel.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.hellddee.drift.tunnel
+      SWIFT_OBJC_BRIDGING_HEADER: Core/libProxy.h
+      OTHER_LDFLAGS: "$(inherited) $(SRCROOT)/Core/libProxy.a -framework Security -framework SystemConfiguration -lresolv"
+    dependencies:
+      - package: Tun2SocksKit
+
