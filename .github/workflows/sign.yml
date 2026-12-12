@@ -1,0 +1,53 @@
+name: Sign device IPA
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful build run ID
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  sign:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Drift-unsigned
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - run: ditto -x -k Drift-unsigned.ipa .
+      - name: Import developer certificate and sign both targets
+        env:
+          P12: ${{ secrets.APPLE_P12_BASE64 }}
+          PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+          APPLICATION: ${{ secrets.APP_PROFILE_BASE64 }}
+          EXTENSION: ${{ secrets.TUNNEL_PROFILE_BASE64 }}
+          EXPORT_PASSWORD: ${{ secrets.IPA_EXPORT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          SECRET=$(openssl rand -hex 32)
+          security create-keychain -p "$SECRET" "$KEYCHAIN"
+          trap 'security delete-keychain "$KEYCHAIN"' EXIT
+          security unlock-keychain -p "$SECRET" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          printf %s "$P12" | base64 -D > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$SECRET" "$KEYCHAIN" >/dev/null
+          export APP_PROFILE="$RUNNER_TEMP/app.mobileprovision"
+          export TUNNEL_PROFILE="$RUNNER_TEMP/tunnel.mobileprovision"
+          printf %s "$APPLICATION" | base64 -D > "$APP_PROFILE"
+          printf %s "$EXTENSION" | base64 -D > "$TUNNEL_PROFILE"
+          export SIGN_IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | awk 'NR==1 {print $2}')
+          bash sign.sh
+          test -n "$EXPORT_PASSWORD"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in Drift-signed.ipa -out Drift-signed.ipa.enc -pass env:EXPORT_PASSWORD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Drift-signed
+          path: Drift-signed.ipa.enc
+          retention-days: 1
